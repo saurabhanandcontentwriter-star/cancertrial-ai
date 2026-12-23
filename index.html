@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CancerTrial AI</title>
+  <style>
+    :root{font-family:Inter,system-ui,Arial,sans-serif;color:#172033;background:#f5f7fb}*{box-sizing:border-box}body{margin:0;padding:32px 16px}.wrap{max-width:900px;margin:auto}.panel{background:#fff;border:1px solid #e1e6ef;border-radius:16px;padding:24px;box-shadow:0 8px 30px #15284a0a}h1{margin:0 0 8px;font-size:30px}.muted{color:#64748b}.notice{background:#fff7df;border:1px solid #f2d78b;padding:12px 14px;border-radius:10px;margin:18px 0;font-size:14px}label{display:block;font-weight:600;margin:16px 0 6px}select,input,textarea{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}button{margin-top:18px;background:#175cd3;color:white;border:0;border-radius:9px;padding:12px 18px;font-weight:700;cursor:pointer}button:disabled{opacity:.6;cursor:wait}.result{border:1px solid #e2e8f0;border-radius:12px;padding:15px;margin-top:12px}.result h3{margin:0 0 8px;font-size:17px}.score{font-size:13px;color:#475569}.result a{color:#175cd3}#status{margin-top:12px;color:#475569}
+  </style>
+</head>
+<body><main class="wrap"><section class="panel">
+  <h1>🧬 CancerTrial AI</h1><p class="muted">Clinical trial discovery research prototype</p>
+  <div class="notice"><strong>Research demo only.</strong> Similarity ranking does not determine trial eligibility or provide medical advice. Use synthetic/demo profiles only. Never enter identifiable patient information.</div>
+  <form id="form">
+    <label for="cancer">Cancer type</label><select id="cancer"><option>Breast cancer</option><option>Lung cancer</option><option>Colorectal cancer</option><option>Prostate cancer</option><option>Ovarian cancer</option></select>
+    <label for="biomarker">Biomarker (optional)</label><input id="biomarker" maxlength="120" placeholder="e.g. HER2-positive">
+    <label for="context">Additional research context</label><textarea id="context" maxlength="1200" rows="3" placeholder="Use synthetic/demo details only"></textarea>
+    <button id="submit" type="submit">Search public trials</button>
+  </form><div id="status" role="status"></div><div id="results"></div>
+</section></main>
+<script>
+const form=document.querySelector('#form'),button=document.querySelector('#submit'),statusBox=document.querySelector('#status'),resultsBox=document.querySelector('#results');
+form.addEventListener('submit',async e=>{e.preventDefault();button.disabled=true;statusBox.textContent='Searching public trial records…';resultsBox.replaceChildren();try{const response=await fetch('/api/match',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cancer_type:document.querySelector('#cancer').value,biomarker:document.querySelector('#biomarker').value,research_context:document.querySelector('#context').value})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Request failed');statusBox.textContent=data.notice||'';for(const item of data.results||[]){const card=document.createElement('article');card.className='result';const title=document.createElement('h3');title.textContent=`${item.nct_id} — ${item.title}`;const meta=document.createElement('p');meta.className='score';meta.textContent=`Status: ${item.status} · Text similarity: ${item.similarity_score}`;const link=document.createElement('a');link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open official trial record';card.append(title,meta,link);if(item.eligibility_excerpt){const details=document.createElement('p');details.textContent=item.eligibility_excerpt;card.append(details)}resultsBox.append(card)}}catch(err){statusBox.textContent=`Error: ${err.message}`}finally{button.disabled=false}});
+</script></body></html>
