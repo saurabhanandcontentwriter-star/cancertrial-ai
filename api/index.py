@@ -1,14 +1,14 @@
-"""Vercel Python ASGI entrypoint for CancerTrial AI demo API."""
+"""Lightweight Vercel ASGI endpoint for public trial discovery."""
 from __future__ import annotations
-
+from collections import Counter
+import math
+import re
 from typing import Literal
 import requests
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
 
-app = FastAPI(title="CancerTrial AI API", version="0.1.0")
+app = FastAPI(title="CancerTrial AI API", version="0.2.0")
 API_URL = "https://clinicaltrials.gov/api/v2/studies"
 
 class MatchRequest(BaseModel):
@@ -16,6 +16,17 @@ class MatchRequest(BaseModel):
     biomarker: str = Field(default="", max_length=120)
     research_context: str = Field(default="", max_length=1200)
     limit: int = Field(default=40, ge=10, le=60)
+
+def tokens(text: str) -> Counter:
+    return Counter(re.findall(r"[a-z0-9]+", text.lower()))
+
+def cosine(a: Counter, b: Counter) -> float:
+    if not a or not b:
+        return 0.0
+    dot = sum(value * b.get(term, 0) for term, value in a.items())
+    norm_a = math.sqrt(sum(value * value for value in a.values()))
+    norm_b = math.sqrt(sum(value * value for value in b.values()))
+    return dot / (norm_a * norm_b) if norm_a and norm_b else 0.0
 
 @app.get("/api/health")
 def health():
@@ -35,6 +46,7 @@ def match_trials(request: MatchRequest):
     except requests.RequestException as exc:
         raise HTTPException(status_code=502, detail="ClinicalTrials.gov could not be reached. Please retry.") from exc
 
+    query = tokens(profile)
     rows = []
     for study in studies:
         p = study.get("protocolSection", {})
@@ -48,19 +60,16 @@ def match_trials(request: MatchRequest):
         summary = desc.get("briefSummary", "")
         criteria = eligibility.get("eligibilityCriteria", "")
         text = " ".join([title, " ".join(cond.get("conditions", [])), summary, criteria])
-        rows.append({"nct_id": nct, "title": title, "status": status.get("overallStatus", "Not reported"), "text": text, "eligibility_excerpt": criteria[:1200], "url": f"https://clinicaltrials.gov/study/{nct}"})
-
-    if not rows:
-        return {"results": [], "notice": "No study records were returned for this query."}
-    try:
-        corpus = [r["text"] for r in rows]
-        vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), max_features=12000)
-        matrix = vectorizer.fit_transform(corpus + [profile])
-        scores = cosine_similarity(matrix[-1], matrix[:-1]).ravel()
-    except ValueError:
-        scores = [0.0] * len(rows)
-    for row, score in zip(rows, scores):
-        row["similarity_score"] = round(float(score), 4)
-        row.pop("text", None)
-    ranked = sorted(rows, key=lambda item: item["similarity_score"], reverse=True)[:10]
-    return {"results": ranked, "notice": "Text similarity is for research discovery only; it does not establish eligibility or provide medical advice. Verify every record with a qualified clinician and the official trial page."}
+        rows.append({
+            "nct_id": nct,
+            "title": title,
+            "status": status.get("overallStatus", "Not reported"),
+            "similarity_score": round(cosine(query, tokens(text)), 4),
+            "eligibility_excerpt": criteria[:1200],
+            "url": f"https://clinicaltrials.gov/study/{nct}",
+        })
+    rows.sort(key=lambda item: item["similarity_score"], reverse=True)
+    return {
+        "results": rows[:10],
+        "notice": "Keyword-overlap ranking is for research discovery only; it does not establish eligibility or provide medical advice. Verify every record with a qualified clinician and the official trial page.",
+    }
