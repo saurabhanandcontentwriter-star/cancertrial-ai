@@ -13,7 +13,7 @@ Python, Pandas, Requests, scikit-learn, Streamlit.
 python -m venv .venv
 # Windows: .venv\Scripts\activate
 # macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-local.txt
 ```
 
 ## Download and prepare public trial data
